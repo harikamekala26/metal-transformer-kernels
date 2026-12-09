@@ -1,3 +1,5 @@
+from mtk.stable_dispatch import StableQwenDispatcher
+
 """Pretrained Qwen integration with resident Metal KV caches."""
 
 from contextlib import contextmanager
@@ -33,7 +35,7 @@ class MetalQwenCache:
         self.dispatcher = (
             dispatcher
             if dispatcher is not None
-            else QwenDispatcher(enable_tiled=False)
+            else StableQwenDispatcher()
         )
 
     @property
@@ -80,7 +82,7 @@ def make_metal_cache(
     bits=16,
     group_size=32
 ):
-    dispatcher = QwenDispatcher(enable_tiled=False)
+    dispatcher = StableQwenDispatcher()
     n = len(model.layers)
 
     precisions = (
