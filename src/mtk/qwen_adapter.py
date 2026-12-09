@@ -17,7 +17,8 @@ class MetalQwenCache:
         self,
         max_length,
         bits=16,
-        dispatcher=None
+        dispatcher=None,
+        group_size=32
     ):
         self.resident = ResidentPagedCache(
             batch_size=1,
@@ -26,7 +27,7 @@ class MetalQwenCache:
             max_length=max_length,
             page_size=64,
             bits=bits,
-            group_size=32
+            group_size=group_size
         )
 
         self.dispatcher = (
@@ -76,7 +77,8 @@ class MetalQwenCache:
 def make_metal_cache(
     model,
     max_length,
-    bits=16
+    bits=16,
+    group_size=32
 ):
     dispatcher = QwenDispatcher()
 
@@ -84,7 +86,8 @@ def make_metal_cache(
         MetalQwenCache(
             max_length=max_length,
             bits=bits,
-            dispatcher=dispatcher
+            dispatcher=dispatcher,
+            group_size=group_size
         )
         for _ in model.layers
     ]
