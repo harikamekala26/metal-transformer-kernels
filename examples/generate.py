@@ -79,6 +79,11 @@ def run(model, prompt, tokens, backend, dispatcher):
         time.perf_counter() - start
     ) * 1000
 
+    if backend in ("fp16", "int8", "int4"):
+        for cache in caches:
+            cache.validate_values = False
+            cache.eager_updates = False
+
     latencies = []
 
     for step in range(steps):
@@ -226,8 +231,8 @@ def main():
                 )
 
                 for filename, rows in (
-                    ("decoder_benchmark.csv", records),
-                    ("decoder_raw_latency.csv", raw),
+                    ("decoder_optimized_v3.csv", records),
+                    ("decoder_optimized_raw_v3.csv", raw),
                 ):
                     path = Path("results") / filename
                     path.parent.mkdir(exist_ok=True)

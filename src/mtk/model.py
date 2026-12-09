@@ -216,7 +216,10 @@ class Decoder(nn.Module):
             bias=False
         )
 
-    def new_cache(self, backend, batch_size=1):
+    def new_cache(
+        self, backend, batch_size=1,
+        *, trusted_lazy=False
+    ):
         c = self.cfg
 
         if backend == "mlx_static":
@@ -247,7 +250,7 @@ class Decoder(nn.Module):
             "int4": 4
         }[backend]
 
-        return [
+        caches = [
             ResidentPagedCache(
                 batch_size,
                 c.kv_heads,
@@ -259,6 +262,13 @@ class Decoder(nn.Module):
             )
             for _ in self.layers
         ]
+
+        if trusted_lazy:
+            for cache in caches:
+                cache.validate_values = False
+                cache.eager_updates = False
+
+        return caches
 
     def __call__(
         self, tokens, caches,

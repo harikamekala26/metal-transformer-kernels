@@ -100,3 +100,84 @@ def test_decoder(backend, tolerance):
         f"Mean relative L2={np.mean(errors):.6f}, "
         f"Max={np.max(errors):.6f}"
     )
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("backend", ["fp16", "int8", "int4"])
+def test_trusted_lazy_decoder(backend):
+    mx.random.seed(42)
+
+    cfg = ModelConfig(
+        hidden_size=256,
+        intermediate_size=768,
+        layers=2,
+        max_length=1024
+    )
+
+    model = Decoder(cfg)
+    model.set_dtype(mx.float16)
+    mx.eval(model.parameters())
+
+    dispatcher = AttentionDispatcher(
+        "results/cooperative_gqa.csv"
+    )
+
+    safe = model.new_cache(backend)
+
+    fast = model.new_cache(
+        backend, trusted_lazy=True
+    )
+
+    prompt = mx.random.randint(
+        0, cfg.vocab_size, (1, 512)
+    )
+
+    a = model(
+        prompt, safe,
+        backend=backend,
+        dispatcher=dispatcher
+    )
+
+    b = model(
+        prompt, fast,
+        backend=backend,
+        dispatcher=dispatcher
+    )
+
+    mx.eval(a, b)
+
+    np.testing.assert_allclose(
+        np.array(a), np.array(b),
+        atol=0.005, rtol=0.005
+    )
+
+    for step in range(64):
+        token = mx.argmax(a, axis=-1)
+
+        a = model(
+            token, safe,
+            offset=512+step,
+            backend=backend,
+            dispatcher=dispatcher
+        )
+
+        b = model(
+            token, fast,
+            offset=512+step,
+            backend=backend,
+            dispatcher=dispatcher
+        )
+
+        mx.eval(a, b)
+
+        assert np.isfinite(np.array(b)).all()
+
+        np.testing.assert_allclose(
+            np.array(a),
+            np.array(b),
+            atol=0.005,
+            rtol=0.005
+        )
+
+    for cache in fast:
+        assert int(cache.lengths[0]) == 576
