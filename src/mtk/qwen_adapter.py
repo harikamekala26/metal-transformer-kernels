@@ -76,6 +76,62 @@ class MetalQwenCache:
         )
 
 
+
+class AsymmetricMetalQwenCache(MetalQwenCache):
+    """Qwen cache with physically compressed independent K/V."""
+
+    def __init__(
+        self,
+        max_length,
+        dispatcher=None,
+        key_bits=8,
+        value_bits=4,
+        key_group_size=16,
+        value_group_size=16
+    ):
+        from .asymmetric_cache import AsymmetricPagedCache
+        from .asymmetric_dispatch import AsymmetricDispatcher
+
+        self.resident = AsymmetricPagedCache(
+            batch_size=1,
+            kv_heads=2,
+            head_dim=128,
+            max_length=max_length,
+            page_size=64,
+            key_bits=key_bits,
+            value_bits=value_bits,
+            key_group_size=key_group_size,
+            value_group_size=value_group_size
+        )
+
+        self.dispatcher = (
+            dispatcher
+            if dispatcher is not None
+            else AsymmetricDispatcher()
+        )
+
+
+def make_asymmetric_cache(
+    model,
+    max_length,
+    enabled=True
+):
+    from .asymmetric_dispatch import AsymmetricDispatcher
+
+    if len(model.layers) != 28:
+        raise ValueError("Expected Qwen2.5-1.5B architecture")
+
+    dispatcher = AsymmetricDispatcher(enabled=enabled)
+
+    return [
+        AsymmetricMetalQwenCache(
+            max_length=max_length,
+            dispatcher=dispatcher
+        )
+        for _ in model.layers
+    ]
+
+
 def make_metal_cache(
     model,
     max_length,
