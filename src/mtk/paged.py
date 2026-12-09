@@ -7,7 +7,7 @@ import mlx.core as mx
 _MSL = Path(__file__).with_name("msl")
 
 
-def _reader(bits, width):
+def _reader(bits, width, hoist_scales=False):
     """Generate aligned loads for K and V using identical indexing."""
     source = []
     for data, scale, comp in (("keys", "ks", "key"), ("values", "vs", "value")):
@@ -18,6 +18,11 @@ def _reader(bits, width):
         offset = "((vec*D+d)/2)" if packed else "(vec*D+d)"
         source.append(f"auto {comp}_load = *reinterpret_cast<device const {load_type}*>({data}+{offset});")
         source.append(f"float {comp}_components[WIDTH];")
+        if hoist_scales and bits != 16:
+            source.append(
+                f"float {comp}_scale = "
+                f"float({scale}[vec*(D/GROUP)+d/GROUP]);"
+            )
         for j in range(width):
             index = j//2 if packed else j
             code = f"{comp}_load" + (f"[{index}]" if count > 1 else "")
@@ -25,12 +30,15 @@ def _reader(bits, width):
                 shift = "((d&1)*4)" if width == 1 else str((j%2)*4)
                 code = f"(int(((uint({code}) >> {shift}) & 15u) ^ 8) - 8)"
             multiplier = "" if bits == 16 else f"*float({scale}[vec*(D/GROUP)+(d+{j})/GROUP])"
+            if hoist_scales and bits != 16:
+                multiplier = f"*{comp}_scale"
             source.append(f"{comp}_components[{j}] = float({code}){multiplier};")
     return "\n".join(source)
 
 
 @lru_cache(None)
-def _kernel(bits, width, split, cooperative=False, tile=1):
+def _kernel(bits, width, split, cooperative=False,
+            tile=1, hoist_scales=False):
     filename = ("paged_attention_cooperative.metal"
                 if cooperative else "paged_attention.metal")
     if cooperative and tile > 1:
@@ -38,9 +46,9 @@ def _kernel(bits, width, split, cooperative=False, tile=1):
 
     source = (_MSL / filename).read_text()
     stats = "if (!lane) { stats[row*2]=maximum; stats[row*2+1]=mass; }"
-    source = source.replace("WRITE_STATS", stats if split else "").replace("READ_VECTOR", _reader(bits,width))
+    source = source.replace("WRITE_STATS", stats if split else "").replace("READ_VECTOR", _reader(bits,width,hoist_scales))
     names = ["q","keys","values","table","lengths"] + (["ks","vs"] if bits != 16 else [])
-    return mx.fast.metal_kernel(name=f"paged_{bits}_{width}_{int(split)}_{int(cooperative)}_{tile}", input_names=names,
+    return mx.fast.metal_kernel(name=f"paged_{bits}_{width}_{int(split)}_{int(cooperative)}_{tile}_{int(hoist_scales)}", input_names=names,
                                 output_names=["out","stats"] if split else ["out"], source=source)
 
 
@@ -50,7 +58,9 @@ def _merge():
                                 output_names=["out"], source=(_MSL/"paged_merge.metal").read_text())
 
 
-def paged_attention(q, cache, splits=8, vector_width=1, linear_pages=False, cooperative=False, tile=1):
+def paged_attention(q, cache, splits=8, vector_width=1,
+                    linear_pages=False, cooperative=False,
+                    tile=1, hoist_scales=False):
     """Decode [B,Hq,1,D]. Empty sequences return zeros."""
     b, h, n, d = q.shape
     _, page, hk, _ = cache.keys.shape
@@ -63,6 +73,12 @@ def paged_attention(q, cache, splits=8, vector_width=1, linear_pages=False, coop
         raise ValueError("partial outputs exceed Metal indexing limits")
     if linear_pages and not cache.linear_pages:
         raise ValueError("direct page addressing requires an identity page table")
+    if hoist_scales and cache.bits != 16:
+        if cache.group_size % vector_width:
+            raise ValueError(
+                "Scale hoisting requires aligned quantization groups"
+            )
+
     inputs = [q,cache.keys,cache.values,cache.table,cache.lengths]
     if cache.bits != 16:
         inputs.extend([cache.key_scales,cache.value_scales])
@@ -85,7 +101,7 @@ def paged_attention(q, cache, splits=8, vector_width=1, linear_pages=False, coop
     groups = b * hk * splits if cooperative else b * h * splits
     rows = b*h*splits
     split = splits != 1
-    outputs = _kernel(cache.bits,vector_width,split,cooperative,tile)(
+    outputs = _kernel(cache.bits,vector_width,split,cooperative,tile,hoist_scales)(
         inputs=inputs, template=list(params.items()), grid=(groups*threads,1,1), threadgroup=(threads,1,1),
         output_shapes=[(rows,d),(rows,2)] if split else [q.shape],
         output_dtypes=[mx.float32,mx.float32] if split else [q.dtype])
