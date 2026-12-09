@@ -5,3 +5,6 @@ __pycache__/
 .uv-cache/
 .mplconfig/
 .DS_Store
+
+/results/decoder_benchmark.csv
+/results/decoder_raw_latency.csv
