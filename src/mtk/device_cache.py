@@ -15,6 +15,7 @@ class ResidentPagedCache:
         self.use_fused_quant = True
         self.validate_values = True
         self.eager_updates = True
+        self.reuse_update_offset = False
         self.bits,self.head_dim,self.kv_heads=bits,head_dim,kv_heads
         self.group_size,self.page_size,self.max_length=group_size,page_size,max_length
         self.table=np.full((batch_size,blocks),-1,np.int32)
@@ -63,11 +64,16 @@ class ResidentPagedCache:
         for i in range(start//p,last):
             phys=int(self.table[b,i]); left=max(start,i*p); right=min(end,(i+1)*p)
             sl=slice(left-start,right-start); offset=(phys,left-i*p,0,0)
-            self.keys=mx.slice_update(self.keys,k[sl][None],mx.array(offset,dtype=mx.int32),axes=(0,1,2,3))
-            self.values=mx.slice_update(self.values,v[sl][None],mx.array(offset,dtype=mx.int32),axes=(0,1,2,3))
+            shared_offset = (
+                mx.array(offset, dtype=mx.int32)
+                if self.reuse_update_offset else None
+            )
+
+            self.keys=mx.slice_update(self.keys,k[sl][None],(shared_offset if shared_offset is not None else mx.array(offset,dtype=mx.int32)),axes=(0,1,2,3))
+            self.values=mx.slice_update(self.values,v[sl][None],(shared_offset if shared_offset is not None else mx.array(offset,dtype=mx.int32)),axes=(0,1,2,3))
             if ks is not None:
-                self.key_scales=mx.slice_update(self.key_scales,ks[sl][None],mx.array(offset,dtype=mx.int32),axes=(0,1,2,3))
-                self.value_scales=mx.slice_update(self.value_scales,vs[sl][None],mx.array(offset,dtype=mx.int32),axes=(0,1,2,3))
+                self.key_scales=mx.slice_update(self.key_scales,ks[sl][None],(shared_offset if shared_offset is not None else mx.array(offset,dtype=mx.int32)),axes=(0,1,2,3))
+                self.value_scales=mx.slice_update(self.value_scales,vs[sl][None],(shared_offset if shared_offset is not None else mx.array(offset,dtype=mx.int32)),axes=(0,1,2,3))
         self.lengths[b]=end
         if self.eager_updates:
             mx.eval(self.keys,self.values,self.key_scales,self.value_scales)
