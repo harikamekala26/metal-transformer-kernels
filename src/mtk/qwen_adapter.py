@@ -81,15 +81,36 @@ def make_metal_cache(
     group_size=32
 ):
     dispatcher = QwenDispatcher()
+    n = len(model.layers)
+
+    precisions = (
+        [bits] * n
+        if isinstance(bits, int)
+        else list(bits)
+    )
+
+    groups = (
+        [group_size] * n
+        if isinstance(group_size, int)
+        else list(group_size)
+    )
+
+    if len(precisions) != n or len(groups) != n:
+        raise ValueError(
+            "Expected one configuration per layer"
+        )
+
+    if any(b not in (4, 8, 16) for b in precisions):
+        raise ValueError("Unsupported precision")
 
     return [
         MetalQwenCache(
             max_length=max_length,
-            bits=bits,
+            bits=b,
             dispatcher=dispatcher,
-            group_size=group_size
+            group_size=g
         )
-        for _ in model.layers
+        for b, g in zip(precisions, groups)
     ]
 
 
