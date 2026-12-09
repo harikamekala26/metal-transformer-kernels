@@ -115,6 +115,11 @@ class Attention(nn.Module):
             )
 
         else:
+            if n > 1 and offset != 0:
+                raise ValueError(
+                    "Chunked prefill not supported"
+                )
+
             for i in range(b):
                 state.append(
                     i,
@@ -123,11 +128,6 @@ class Attention(nn.Module):
                 )
 
             if n > 1:
-                if offset != 0:
-                    raise ValueError(
-                        "Chunked prefill not supported"
-                    )
-
                 # Identical FP16 prefill for all backends.
                 out = mx.fast.scaled_dot_product_attention(
                     q, k, v,
@@ -275,6 +275,52 @@ class Decoder(nn.Module):
         offset=0, backend="mlx",
         dispatcher=None
     ):
+        if backend not in (
+            "mlx", "mlx_static", "fp16", "int8", "int4"
+        ):
+            raise ValueError("Unsupported backend")
+
+        if tokens.ndim != 2 or min(tokens.shape) <= 0:
+            raise ValueError("Invalid token shape")
+
+        if len(caches) != len(self.layers):
+            raise ValueError("Expected one cache per layer")
+
+        batch, length = tokens.shape
+
+        if offset < 0:
+            raise ValueError("Invalid cache offset")
+
+        if offset + length > self.cfg.max_length:
+            raise BufferError("Cache capacity exceeded")
+
+        if backend in ("fp16", "int8", "int4"):
+
+            if offset and length > 1:
+                raise ValueError(
+                    "Chunked prefill not supported"
+                )
+
+            expected_bits = {
+                "fp16": 16,
+                "int8": 8,
+                "int4": 4
+            }[backend]
+
+            for state in caches:
+
+                if not isinstance(state, ResidentPagedCache):
+                    raise ValueError("Invalid cache type")
+
+                if state.bits != expected_bits:
+                    raise ValueError("Cache precision mismatch")
+
+                if len(state.lengths) != batch:
+                    raise ValueError("Cache batch mismatch")
+
+                if not (state.lengths == offset).all():
+                    raise ValueError("Cache offset mismatch")
+
         x = self.embedding(tokens)
 
         for layer, state in zip(

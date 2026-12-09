@@ -141,6 +141,11 @@ def metal_qwen_attention():
                 "Chunked prefill is not supported"
             )
 
+        if offset and mask is not None:
+            raise ValueError(
+                "Custom Metal decode requires an unmasked KV cache"
+            )
+
         q = self.q_proj(x)
         k = self.k_proj(x)
         v = self.v_proj(x)
