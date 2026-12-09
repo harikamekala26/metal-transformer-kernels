@@ -1,4 +1,4 @@
-"""Shape-aware attention dispatch for Qwen2.5."""
+"""Shape- and quantization-aware Qwen attention dispatch."""
 
 import csv
 from pathlib import Path
@@ -14,18 +14,31 @@ class QwenDispatcher:
     def __init__(
         self,
         tuning_path="results/qwen_tuning.csv",
-        min_speedup=1.05
+        min_speedup=1.05,
+        group16_path="results/qwen_tuning_g16.csv"
     ):
         self.configs = {}
 
-        with Path(tuning_path).open() as f:
-            for row in csv.DictReader(f):
+        self._load(
+            tuning_path, 32, min_speedup
+        )
 
-                bits = int(row["bits"])
-                context = int(row["context"])
+        if Path(group16_path).exists():
+            self._load(
+                group16_path, 16, min_speedup
+            )
+
+    def _load(self, path, group, min_speedup):
+
+        with Path(path).open() as f:
+
+            for row in csv.DictReader(f):
 
                 if int(row["ratio"]) != 6:
                     continue
+
+                bits = int(row["bits"])
+                context = int(row["context"])
 
                 field = (
                     "cooperative_config"
@@ -37,10 +50,10 @@ class QwenDispatcher:
                     int, row[field].split(":")
                 )
 
-                self.configs[(bits, context)] = (
-                    AttentionConfig(
-                        bool(coop), splits, width
-                    )
+                key = (bits, group, context)
+
+                self.configs[key] = AttentionConfig(
+                    bool(coop), splits, width
                 )
 
     def select(self, q, cache):
@@ -52,13 +65,17 @@ class QwenDispatcher:
             or q.dtype != mx.float16
             or cache.keys.shape[1] != 64
             or cache.keys.shape[2] != 2
-            or cache.group_size != 32
         ):
             return fallback
 
+        group = (
+            32 if cache.bits == 16
+            else cache.group_size
+        )
+
         contexts = [
-            c for bits, c in self.configs
-            if bits == cache.bits
+            c for b, g, c in self.configs
+            if b == cache.bits and g == group
         ]
 
         if not contexts:
@@ -72,7 +89,9 @@ class QwenDispatcher:
             key=lambda c: abs(c-cache.longest)
         )
 
-        return self.configs[(cache.bits, nearest)]
+        return self.configs[
+            (cache.bits, group, nearest)
+        ]
 
     def __call__(self, q, cache):
 
