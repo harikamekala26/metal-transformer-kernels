@@ -2,6 +2,7 @@
 import numpy as np
 import mlx.core as mx
 from .cache import DeviceCache
+from .fused_quant import encode as metal_encode
 
 class ResidentPagedCache:
     def __init__(self, batch_size, kv_heads, head_dim, max_length, page_size=16, bits=16, group_size=32, capacity_pages=None):
@@ -11,6 +12,7 @@ class ResidentPagedCache:
         pages=batch_size*blocks if capacity_pages is None else capacity_pages
         if pages<=0 or max(max_length,pages,batch_size*blocks)>=2**31 or pages*page_size>=2**32:
             raise ValueError('invalid page capacity')
+        self.use_fused_quant = True
         self.bits,self.head_dim,self.kv_heads=bits,head_dim,kv_heads
         self.group_size,self.page_size,self.max_length=group_size,page_size,max_length
         self.table=np.full((batch_size,blocks),-1,np.int32)
@@ -49,7 +51,11 @@ class ResidentPagedCache:
         valid_v = mx.all(mx.isfinite(v) & (mx.abs(v) <= 65504))
         if not bool((valid_k & valid_v).item()):
             raise ValueError('invalid KV values')
-        k,ks=self._encode(k); v,vs=self._encode(v)
+        if self.bits in (4, 8) and (self.bits == 8 or self.group_size % 2 == 0) and self.use_fused_quant:
+            k,ks=metal_encode(k,self.bits,self.group_size)
+            v,vs=metal_encode(v,self.bits,self.group_size)
+        else:
+            k,ks=self._encode(k); v,vs=self._encode(v)
         for i in range(first,last): self.table[b,i]=self.free.pop()
         for i in range(start//p,last):
             phys=int(self.table[b,i]); left=max(start,i*p); right=min(end,(i+1)*p)
