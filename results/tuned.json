@@ -1,0 +1,50 @@
+{
+  "[\"Apple M4\",\"applegpu_g16g\",17179869184,\"0.32.5\",\"15.7.4\",[1,16,1,128],[1,4,8192,128],\"mlx.core.float16\",true,false]": {
+    "simdgroups": 1,
+    "splits": 16,
+    "tile": 4,
+    "width": 1
+  },
+  "[\"Apple M4\",\"applegpu_g16g\",17179869184,\"0.32.5\",\"15.7.4\",[1,32,1,128],[1,8,4096,128],\"mlx.core.float16\",true,false]": {
+    "simdgroups": 1,
+    "splits": 16,
+    "tile": 4,
+    "width": 1
+  },
+  "[\"Apple M4\",\"applegpu_g16g\",17179869184,\"0.32.5\",\"15.7.4\",[1,8,1,64],[1,1,16384,64],\"mlx.core.float16\",true,false]": {
+    "simdgroups": 1,
+    "splits": 16,
+    "tile": 4,
+    "width": 1
+  },
+  "[\"Apple M4\",\"applegpu_g16g\",17179869184,\"0.32.5\",\"15.7.4\",[1,8,1,64],[1,8,128,64],\"mlx.core.float16\",true,false]": {
+    "simdgroups": 1,
+    "splits": 16,
+    "tile": 4,
+    "width": 1
+  },
+  "[\"Apple M4\",\"applegpu_g16g\",17179869184,\"0.32.5\",\"15.7.4\",[1,8,63,64],[1,2,127,64],\"mlx.core.float16\",true,false]": {
+    "simdgroups": 1,
+    "splits": 1,
+    "tile": 4,
+    "width": 1
+  },
+  "[\"Apple M4\",\"applegpu_g16g\",17179869184,\"0.32.5\",\"15.7.4\",[2,8,1,128],[2,2,512,128],\"mlx.core.float16\",true,false]": {
+    "simdgroups": 1,
+    "splits": 16,
+    "tile": 4,
+    "width": 1
+  },
+  "[\"Apple M4\",\"applegpu_g16g\",17179869184,\"0.32.5\",\"15.7.4\",[4,8,1,256],[4,1,1024,256],\"mlx.core.float16\",true,false]": {
+    "simdgroups": 1,
+    "splits": 8,
+    "tile": 4,
+    "width": 1
+  },
+  "[\"Apple M4\",\"applegpu_g16g\",17179869184,\"0.32.5\",\"15.7.4\",[8,8,1,64],[8,2,2048,64],\"mlx.core.float16\",true,false]": {
+    "simdgroups": 1,
+    "splits": 8,
+    "tile": 4,
+    "width": 1
+  }
+}
