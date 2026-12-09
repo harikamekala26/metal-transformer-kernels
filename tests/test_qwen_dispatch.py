@@ -97,3 +97,19 @@ def test_context_fallback(dispatcher):
     assert dispatcher.select(q, cache) == (
         AttentionConfig(False, 16, 1)
     )
+
+
+def test_default_paths_outside_repository(
+    tmp_path, monkeypatch
+):
+    from mtk.qwen_dispatch import QwenDispatcher
+
+    monkeypatch.chdir(tmp_path)
+
+    dispatcher = QwenDispatcher()
+
+    assert len(dispatcher.configs) == 25
+
+    assert (16, 32, 4096) in dispatcher.configs
+    assert (8, 16, 4096) in dispatcher.configs
+    assert (4, 16, 8192) in dispatcher.configs

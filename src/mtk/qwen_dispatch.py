@@ -13,10 +13,21 @@ class QwenDispatcher:
 
     def __init__(
         self,
-        tuning_path="results/qwen_tuning.csv",
+        tuning_path=None,
         min_speedup=1.05,
-        group16_path="results/qwen_tuning_g16.csv"
+        group16_path=None
     ):
+        results_dir = (
+            Path(__file__).resolve().parents[2]
+            / "results"
+        )
+
+        if tuning_path is None:
+            tuning_path = results_dir / "qwen_tuning.csv"
+
+        if group16_path is None:
+            group16_path = results_dir / "qwen_tuning_g16.csv"
+
         self.configs = {}
 
         self._load(
