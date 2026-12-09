@@ -51,7 +51,8 @@ class AsymmetricReferenceCache(KVCache):
         self,
         key_bits=8,
         value_bits=4,
-        group_size=16
+        group_size=16,
+        value_group_size=None
     ):
 
         super().__init__()
@@ -65,6 +66,11 @@ class AsymmetricReferenceCache(KVCache):
         self.key_bits = key_bits
         self.value_bits = value_bits
         self.group_size = group_size
+        self.value_group_size = (
+            group_size
+            if value_group_size is None
+            else value_group_size
+        )
 
     def update_and_fetch(self, keys, values):
 
@@ -79,7 +85,7 @@ class AsymmetricReferenceCache(KVCache):
         v = quantize_dequantize(
             values,
             self.value_bits,
-            self.group_size
+            self.value_group_size
         )
 
         stored_k, stored_v = super().update_and_fetch(
@@ -109,15 +115,16 @@ class AsymmetricReferenceCache(KVCache):
             // 8
         )
 
-        quantized_tensors = (
-            int(self.key_bits < 16)
-            + int(self.value_bits < 16)
-        )
+        scales = 0
 
-        scales = (
-            elements // self.group_size
-            * 2
-            * quantized_tensors
-        )
+        if self.key_bits < 16:
+            scales += (
+                elements // self.group_size * 2
+            )
+
+        if self.value_bits < 16:
+            scales += (
+                elements // self.value_group_size * 2
+            )
 
         return payload + scales

@@ -111,3 +111,64 @@ def test_cache(kb, vb):
         cache.estimated_compressed_nbytes
         <= cache.nbytes
     )
+
+
+@pytest.mark.parametrize("kg", [8, 16, 32, 64])
+@pytest.mark.parametrize("vg", [8, 16, 32, 64, 128])
+def test_independent_group_sizes(kg, vg):
+
+    rng = np.random.default_rng(42)
+
+    shape = (1, 2, 127, 128)
+
+    k = mx.array(
+        rng.normal(size=shape).astype(np.float16)
+    )
+
+    v = mx.array(
+        rng.normal(size=shape).astype(np.float16)
+    )
+
+    cache = AsymmetricReferenceCache(
+        8, 4, kg, value_group_size=vg
+    )
+
+    cache.update_and_fetch(k, v)
+
+    k1 = k[:, :, :1, :]
+    v1 = v[:, :, :1, :]
+
+    ak, av = cache.update_and_fetch(k1, v1)
+
+    ek = quantize_dequantize(
+        mx.concatenate([k, k1], axis=2),
+        8, kg
+    )
+
+    ev = quantize_dequantize(
+        mx.concatenate([v, v1], axis=2),
+        4, vg
+    )
+
+    mx.eval(ak, av, ek, ev)
+
+    np.testing.assert_array_equal(
+        np.array(ak), np.array(ek)
+    )
+
+    np.testing.assert_array_equal(
+        np.array(av), np.array(ev)
+    )
+
+    elements = cache.keys.size
+
+    expected_bytes = (
+        elements * 12 // 8
+        + elements // kg * 2
+        + elements // vg * 2
+    )
+
+    assert (
+        cache.estimated_compressed_nbytes
+        == expected_bytes
+    )
