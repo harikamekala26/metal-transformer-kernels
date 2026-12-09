@@ -1,0 +1,2 @@
+# Acceptance
+Execute original dense and compressed paged attention on Apple Silicon. Validate native MHA/GQA/MQA, masking, online normalization, tiled and SIMD reductions and Split-K against independent references. Measure compression including overhead, tune validated configurations and compare latency to MLX SDPA at 4096 tokens. Deliver reproducible sweeps, plots, roofline, ablations and end-to-end generation with tests and limitations.

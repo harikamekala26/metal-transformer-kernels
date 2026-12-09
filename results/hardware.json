@@ -1,0 +1,32 @@
+{
+  "cpu": {
+    "chip_type": "Apple M4",
+    "machine_model": "Mac16,12",
+    "physical_memory": "16 GB",
+    "number_processors": "proc 10:4:6"
+  },
+  "gpu": {
+    "sppci_model": "Apple M4",
+    "sppci_cores": "10",
+    "spdisplays_mtlgpufamilysupport": "spdisplays_metal3"
+  },
+  "macos": "15.7.4",
+  "architecture": "arm64",
+  "python": "3.13.12",
+  "mlx": "0.32.5",
+  "metal": "xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH",
+  "xctrace": "xcrun: error: unable to find utility \"xctrace\", not a developer tool or in PATH",
+  "powermetrics": "/usr/bin/powermetrics",
+  "cpu_features": "",
+  "execution": {
+    "device": {
+      "resource_limit": 499000,
+      "max_buffer_length": 8589934592,
+      "architecture": "applegpu_g16g",
+      "memory_size": 17179869184,
+      "max_recommended_working_set_size": 11453251584,
+      "device_name": "Apple M4"
+    },
+    "simd32_probe": "pass"
+  }
+}

@@ -1,0 +1,1 @@
+Read GOALS.md, PLAN.md, PROGRESS.md, EXPERIMENTS.md, DECISIONS.md and git status before resuming. Use .venv, fixed seeds and synchronized Metal measurements. Preserve failed experiments and raw observations. Test each stage before committing. Never publish without authorization.
