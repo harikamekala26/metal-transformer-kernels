@@ -66,10 +66,9 @@ class QwenDispatcher:
                 if default_profiles else []
             )
 
-        if enable_tiled:
-            for path in tiled_paths:
-                if Path(path).exists():
-                    self._load_tiled(path, min_speedup)
+        for path in tiled_paths:
+            if Path(path).exists():
+                self._load_tiled(path, min_speedup)
 
     def _load_tiled(self, path, min_speedup):
 

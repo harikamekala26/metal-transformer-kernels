@@ -33,7 +33,7 @@ class MetalQwenCache:
         self.dispatcher = (
             dispatcher
             if dispatcher is not None
-            else QwenDispatcher()
+            else QwenDispatcher(enable_tiled=False)
         )
 
     @property
@@ -80,7 +80,7 @@ def make_metal_cache(
     bits=16,
     group_size=32
 ):
-    dispatcher = QwenDispatcher()
+    dispatcher = QwenDispatcher(enable_tiled=False)
     n = len(model.layers)
 
     precisions = (
