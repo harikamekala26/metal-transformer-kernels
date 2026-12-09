@@ -72,7 +72,9 @@ class AttentionDispatcher:
         if cache.longest < min(contexts):
             return fallback
 
-        if cache.longest > max(contexts):
+        # Allow bounded extrapolation for decode tokens
+        # following the largest benchmarked prompt.
+        if cache.longest > max(contexts) + 512:
             return fallback
 
         nearest = min(
