@@ -66,3 +66,102 @@ The host page manager uses a single writer. A device snapshot owns its array val
 ## Numerical evidence and measurement scope
 
 CPU tests cover nibble order, signed endpoints, quantization error, capacity failure atomicity, partial pages and reclamation. GPU tests compare a fused decode of fragmented pages with an independent dense reduction of the stored quantized values. The benchmark also compares with attention over the original FP16 cache. These comparisons respectively measure execution error and the combined effect of quantization and execution. See [GPU regression tests](../tests/test_cache_gpu.py) and [benchmark driver](../benchmarks/run.py).
+
+---
+
+# Final asymmetric inference architecture
+
+## Physical KV representation
+
+The final pretrained backend uses INT8 keys and packed
+INT4 values with independent group-wise symmetric
+quantization and FP16 scales.
+
+For one 128-dimensional key/value pair:
+
+| Component | Bytes |
+|---|---:|
+| INT8 key payload | 128 |
+| INT4 value payload | 64 |
+| Key scales, group size 16 | 16 |
+| Value scales, group size 16 | 16 |
+| Total | 224 |
+| FP16 baseline | 512 |
+
+This provides 56.25% payload-and-scale compression,
+excluding page metadata and allocation rounding.
+
+## Execution
+
+1. Compute Q, K and V projections.
+2. Apply rotary position embeddings.
+3. Quantize K and V independently.
+4. Append compressed payloads and scales to resident pages.
+5. Select the attention launch configuration.
+6. Load compressed vectors and dequantize inside Metal.
+7. Share dequantized KV tiles across grouped query heads.
+8. Accumulate attention using online softmax.
+9. Merge Split-K partial outputs using stable normalization.
+10. Return attention output to the transformer.
+
+## Stable partition merging
+
+For partition i, let m_i be the local maximum,
+l_i the normalization mass and o_i the unnormalized
+weighted value accumulator.
+
+The global maximum is m = max(m_i).
+
+The merged attention output is:
+
+    sum(exp(m_i - m) * o_i)
+    -----------------------
+    sum(exp(m_i - m) * l_i)
+
+This avoids materializing the complete score matrix
+and preserves stable normalization across partitions.
+
+## Cooperative tiling
+
+Each cooperative threadgroup processes a KV head and
+context partition. Multiple SIMDgroups handle query
+heads associated with that KV head.
+
+Compressed vectors are loaded and dequantized into
+threadgroup memory. Multi-token tiling amortizes
+synchronization and enables KV reuse across query heads.
+
+## Numerical constraints
+
+Vector-width changes can alter floating-point reduction
+order and amplify differences through pretrained layers.
+
+Tiled configurations were therefore selected while
+preserving baseline Split-K and vector-width settings,
+with exact output checks on sampled inputs.
+
+These checks do not establish universal bitwise
+equivalence for every possible model input.
+
+## Final dispatch
+
+For the measured Qwen attention shape:
+
+| Context | Splits | Vector width | Tile |
+|---|---:|---:|---:|
+| 512 | 16 | 4 | 1 |
+| 2048 | 16 | 2 | 8 |
+| 4096 | 16 | 4 | 8 |
+| 8192 | 16 | 4 | 8 |
+| 16384 | 16 | 4 | 8 |
+
+All selected configurations use cooperative GQA.
+
+Unsupported workloads fall back to an untiled path.
+
+## Scope
+
+The pretrained adapter targets Qwen2.5-1.5B-Instruct
+with batch size one. The project is an inference
+research prototype rather than a production serving
+engine with continuous batching or distributed scheduling.

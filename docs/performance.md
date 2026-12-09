@@ -64,3 +64,51 @@ Use `--output DIRECTORY` for a new run and `--results DIRECTORY` for plotting. T
 Inputs use NumPy seed 27 and are materialized before timing. Each sample creates a fresh lazy operation, evaluates its output and synchronizes the GPU. Timings include Python dispatch, MLX graph construction, output allocation and GPU completion. Inputs stay resident across repetitions and model projections, cache construction and upload are excluded. CPU NumPy is timed on small inputs with the same wall clock. The first call, which can include JIT and allocator setup, is recorded separately from three warmups and 21 repetitions. Compiler and OS caches may be warm. Isolated compiler time was unavailable. The paired experiment permutes five methods per round, retaining run order and raw samples. The small p99 sample size warrants caution. [Measurement harness](../benchmarks/common.py) · [Interleaved harness](../benchmarks/paired.py)
 
 MLX active bytes at entry and peak additional active allocation accompany each measurement. These cover MLX-tracked device memory. Process RSS and transient driver allocations have different scopes. Timing runs include OS thermal warning snapshots; temperatures, clocks, occupancy, cache-hit rates, register spills and DRAM counters were unavailable. Across runs, the 4,096-token MLX SDPA median varied from 0.444 ms in the interleaved run to 0.947 ms in the initial baseline. System activity and dynamic clocks can affect results. Use matched within-run comparisons for performance claims. [Initial baseline](../results/baseline.json) · [Hardware and software manifest](../results/hardware.json)
+
+---
+
+# Final engineering outcomes
+
+| Experiment | Result | Baseline |
+|---|---:|---|
+| Dense attention autotuning | 5.27x | Fixed custom kernel |
+| Fused quantization | 6.96x | MLX operation-based encoder |
+| Incremental KV updates | 1.26x | Existing MLX encoder path |
+| Stable symmetric tiling | 1.69x | Selected untiled kernel |
+| Asymmetric tiling | 1.53x | Selected untiled kernel |
+| Last-token projection | 15.70% lower latency | Full vocabulary projection |
+| Last-token projection | 35.83% lower peak memory | Full vocabulary projection |
+| Asymmetric KV allocation | 56.58% reduction | Native FP16 at 16K |
+| Aggregate perplexity | +0.15% | Native FP16 |
+| Top-1 agreement | 96.96% | Native FP16 |
+
+These measurements use different workloads and baselines.
+They must not be multiplied into a combined speedup.
+
+## Experiments that were not adopted
+
+- Concatenated K/V quantization dispatch.
+- Scale-load hoisting.
+- Dual-input fused KV encoding.
+- Shared cache-update offset tensors.
+- Unconstrained vector-width changes.
+- Uniform INT4 compression for pretrained inference.
+
+Some reduced operation counts without delivering
+meaningful latency improvements. Others introduced
+unacceptable numerical or model-quality differences.
+
+Experimental branches preserve these investigations.
+
+## Final interpretation
+
+The asymmetric implementation reduces physical KV
+allocation while retaining near-baseline perplexity.
+It does not outperform native MLX FP16 end-to-end.
+
+The main engineering contribution is the validated
+memory-quality-performance trade-off, supported by
+custom GPU kernels, physical compressed storage,
+controlled experiments and pretrained evaluation.
+
+See FINAL_RESULTS.md for the final evaluation tables.
