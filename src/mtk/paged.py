@@ -30,14 +30,17 @@ def _reader(bits, width):
 
 
 @lru_cache(None)
-def _kernel(bits, width, split, cooperative=False):
+def _kernel(bits, width, split, cooperative=False, tile=1):
     filename = ("paged_attention_cooperative.metal"
                 if cooperative else "paged_attention.metal")
+    if cooperative and tile > 1:
+        filename = "paged_attention_tiled.metal"
+
     source = (_MSL / filename).read_text()
     stats = "if (!lane) { stats[row*2]=maximum; stats[row*2+1]=mass; }"
     source = source.replace("WRITE_STATS", stats if split else "").replace("READ_VECTOR", _reader(bits,width))
     names = ["q","keys","values","table","lengths"] + (["ks","vs"] if bits != 16 else [])
-    return mx.fast.metal_kernel(name=f"paged_{bits}_{width}_{int(split)}_{int(cooperative)}", input_names=names,
+    return mx.fast.metal_kernel(name=f"paged_{bits}_{width}_{int(split)}_{int(cooperative)}_{tile}", input_names=names,
                                 output_names=["out","stats"] if split else ["out"], source=source)
 
 
@@ -47,7 +50,7 @@ def _merge():
                                 output_names=["out"], source=(_MSL/"paged_merge.metal").read_text())
 
 
-def paged_attention(q, cache, splits=8, vector_width=1, linear_pages=False, cooperative=False):
+def paged_attention(q, cache, splits=8, vector_width=1, linear_pages=False, cooperative=False, tile=1):
     """Decode [B,Hq,1,D]. Empty sequences return zeros."""
     b, h, n, d = q.shape
     _, page, hk, _ = cache.keys.shape
@@ -65,6 +68,15 @@ def paged_attention(q, cache, splits=8, vector_width=1, linear_pages=False, coop
         inputs.extend([cache.key_scales,cache.value_scales])
     params = dict(D=d, HQ=h, HK=hk, SPLITS=splits, WIDTH=vector_width,
                   BLOCKS=cache.table.shape[1], PAGE=page, GROUP=cache.group_size, LINEAR=bool(linear_pages))
+    if tile not in (1, 2, 4, 8):
+        raise ValueError("unsupported attention tile size")
+
+    if tile > 1 and not cooperative:
+        raise ValueError("tiling requires cooperative GQA")
+
+    if tile > 1:
+        params["TILE"] = tile
+
     ratio = h // hk
     if cooperative and ratio not in (2, 4, 6, 8):
         raise ValueError("unsupported cooperative GQA ratio")
@@ -73,7 +85,7 @@ def paged_attention(q, cache, splits=8, vector_width=1, linear_pages=False, coop
     groups = b * hk * splits if cooperative else b * h * splits
     rows = b*h*splits
     split = splits != 1
-    outputs = _kernel(cache.bits,vector_width,split,cooperative)(
+    outputs = _kernel(cache.bits,vector_width,split,cooperative,tile)(
         inputs=inputs, template=list(params.items()), grid=(groups*threads,1,1), threadgroup=(threads,1,1),
         output_shapes=[(rows,d),(rows,2)] if split else [q.shape],
         output_dtypes=[mx.float32,mx.float32] if split else [q.dtype])
