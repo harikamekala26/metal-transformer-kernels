@@ -13,6 +13,8 @@ class ResidentPagedCache:
         if pages<=0 or max(max_length,pages,batch_size*blocks)>=2**31 or pages*page_size>=2**32:
             raise ValueError('invalid page capacity')
         self.use_fused_quant = True
+        self.validate_values = True
+        self.eager_updates = True
         self.bits,self.head_dim,self.kv_heads=bits,head_dim,kv_heads
         self.group_size,self.page_size,self.max_length=group_size,page_size,max_length
         self.table=np.full((batch_size,blocks),-1,np.int32)
@@ -47,10 +49,11 @@ class ResidentPagedCache:
         if end>self.max_length or last-first>len(self.free): raise BufferError('cache capacity exceeded')
         if end==start: return
         # Combine validation into a single GPU synchronization.
-        valid_k = mx.all(mx.isfinite(k) & (mx.abs(k) <= 65504))
-        valid_v = mx.all(mx.isfinite(v) & (mx.abs(v) <= 65504))
-        if not bool((valid_k & valid_v).item()):
-            raise ValueError('invalid KV values')
+        if self.validate_values:
+            valid_k = mx.all(mx.isfinite(k) & (mx.abs(k) <= 65504))
+            valid_v = mx.all(mx.isfinite(v) & (mx.abs(v) <= 65504))
+            if not bool((valid_k & valid_v).item()):
+                raise ValueError('invalid KV values')
         if self.bits in (4, 8) and (self.bits == 8 or self.group_size % 2 == 0) and self.use_fused_quant:
             k,ks=metal_encode(k,self.bits,self.group_size)
             v,vs=metal_encode(v,self.bits,self.group_size)
@@ -66,7 +69,8 @@ class ResidentPagedCache:
                 self.key_scales=mx.slice_update(self.key_scales,ks[sl][None],mx.array(offset,dtype=mx.int32),axes=(0,1,2,3))
                 self.value_scales=mx.slice_update(self.value_scales,vs[sl][None],mx.array(offset,dtype=mx.int32),axes=(0,1,2,3))
         self.lengths[b]=end
-        mx.eval(self.keys,self.values,self.key_scales,self.value_scales)
+        if self.eager_updates:
+            mx.eval(self.keys,self.values,self.key_scales,self.value_scales)
 
     def release(self,b):
         if not 0<=b<len(self.lengths): raise IndexError('batch index')
