@@ -257,3 +257,24 @@ Technical implementation and final evaluation complete.
 
 Experimental branches and raw benchmark evidence are
 preserved for reproducibility.
+
+## Optimization history
+
+The repository preserves experimental branches to
+document engineering decisions, numerical validation,
+performance trade-offs, and unsuccessful optimizations.
+
+| Branch | Investigation | Outcome |
+|---|---|---|
+| optimization-v2 | Resident KV cache and fused quantization | Adopted |
+| optimization-v3 | Numerically constrained cooperative tiling | Adopted |
+| optimization-v4 | Scale-load hoisting | No meaningful speedup |
+| optimization-v5 | Dual-input fused KV encoding | No meaningful speedup |
+| optimization-v6 | Cache-update offset reuse | No meaningful speedup |
+| optimization-v7 | Asymmetric INT8-key/INT4-value compression | Adopted |
+
+Experimental changes were adopted only when they
+satisfied the relevant correctness, performance,
+and model-quality acceptance criteria.
+
+The main branch contains the final validated implementation.
