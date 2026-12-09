@@ -44,8 +44,11 @@ class ResidentPagedCache:
         first=(start+p-1)//p; last=(end+p-1)//p
         if end>self.max_length or last-first>len(self.free): raise BufferError('cache capacity exceeded')
         if end==start: return
-        # Validation synchronizes; keep this cost visible in benchmarks.
-        if not bool(mx.all(mx.isfinite(k)&(mx.abs(k)<=65504)).item()) or not bool(mx.all(mx.isfinite(v)&(mx.abs(v)<=65504)).item()): raise ValueError('invalid KV values')
+        # Combine validation into a single GPU synchronization.
+        valid_k = mx.all(mx.isfinite(k) & (mx.abs(k) <= 65504))
+        valid_v = mx.all(mx.isfinite(v) & (mx.abs(v) <= 65504))
+        if not bool((valid_k & valid_v).item()):
+            raise ValueError('invalid KV values')
         k,ks=self._encode(k); v,vs=self._encode(v)
         for i in range(first,last): self.table[b,i]=self.free.pop()
         for i in range(start//p,last):
