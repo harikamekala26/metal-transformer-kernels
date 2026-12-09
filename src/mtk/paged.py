@@ -66,7 +66,7 @@ def paged_attention(q, cache, splits=8, vector_width=1, linear_pages=False, coop
     params = dict(D=d, HQ=h, HK=hk, SPLITS=splits, WIDTH=vector_width,
                   BLOCKS=cache.table.shape[1], PAGE=page, GROUP=cache.group_size, LINEAR=bool(linear_pages))
     ratio = h // hk
-    if cooperative and ratio not in (2, 4, 8):
+    if cooperative and ratio not in (2, 4, 6, 8):
         raise ValueError("unsupported cooperative GQA ratio")
 
     threads = 32 * ratio if cooperative else 32
